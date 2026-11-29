@@ -1,18 +1,19 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
 import { Bike, Loader2, MapPin, Wallet, ShieldCheck, Zap } from 'lucide-react';
 import toast from 'react-hot-toast';
 import Navbar from '@/components/Navbar';
 import { Footer } from '@/components/CTAFooter';
-import { authApi, productsApi } from '@/lib/services';
+import { authApi, productsApi, apiErrorMessage } from '@/lib/services';
+import RegistrationSuccess from '@/components/RegistrationSuccess';
+import ZoneLoadError from '@/components/ZoneLoadError';
 import { validatePhone } from '@/lib/utils';
 import type { Zone } from '@/types';
 
 const STEPS = [
   { n: 1, title: 'Register & Select Your Zone', desc: 'Sign up with your name, phone, vehicle details, and select your delivery area.' },
-  { n: 2, title: 'Admin Approval', desc: 'Our admin team reviews and approves your account. SMS notification once activated.' },
+  { n: 2, title: 'Admin Approval', desc: 'Our admin team reviews and approves your account, usually within 24 hours.' },
   { n: 3, title: 'Verify Your Identity', desc: 'Upload your CNIC and a selfie — a one-time KYC check before you can go live.' },
   { n: 4, title: 'Go Online & Earn', desc: 'Toggle online, accept delivery offers in your zone, and get paid per delivery.' },
 ];
@@ -25,8 +26,9 @@ const FEATURES = [
 ];
 
 export default function RiderPage() {
-  const router = useRouter();
   const [zones, setZones] = useState<Zone[]>([]);
+  const [zonesError, setZonesError] = useState('');
+  const [registered, setRegistered] = useState(false);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [vehicleDetails, setVehicleDetails] = useState('');
@@ -34,11 +36,14 @@ export default function RiderPage() {
   const [zoneId, setZoneId] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  useEffect(() => {
-    productsApi.getZones().then(setZones).catch(() => {
-      toast.error('Failed to load zones');
+  const loadZones = () => {
+    setZonesError('');
+    productsApi.getZones().then(setZones).catch((err) => {
+      setZonesError(apiErrorMessage(err, 'Couldn\u2019t load areas'));
     });
-  }, []);
+  };
+
+  useEffect(() => { loadZones(); }, []);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -57,11 +62,10 @@ export default function RiderPage() {
     setSubmitting(true);
     try {
       await authApi.registerRider({ name, phone, password, vehicleDetails, zoneId });
-      toast.success('Application submitted! Admin will review within 24 hours.');
-      setTimeout(() => router.push('/login'), 2000);
+      setRegistered(true);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err: unknown) {
-      const error = err as { response?: { data?: { message?: string } } };
-      toast.error(error?.response?.data?.message || 'Registration failed');
+      toast.error(apiErrorMessage(err, 'Registration failed'), { duration: 10000 });
     } finally {
       setSubmitting(false);
     }
@@ -101,6 +105,9 @@ export default function RiderPage() {
             </div>
           </div>
 
+          {registered ? (
+            <RegistrationSuccess kind="Rider" name={name} zoneName={zones.find((z) => z.id === zoneId)?.name} />
+          ) : (
           <form
             onSubmit={submit}
             className="bg-navy rounded-3xl p-9 border border-white/8"
@@ -136,6 +143,7 @@ export default function RiderPage() {
                   <option key={z.id} value={z.id} className="bg-navy2">{z.name}</option>
                 ))}
               </select>
+              {zonesError && <ZoneLoadError message={zonesError} onRetry={loadZones} />}
             </div>
 
             <div className="flex flex-col gap-3 mb-7">
@@ -158,6 +166,7 @@ export default function RiderPage() {
               {submitting ? <Loader2 className="animate-spin" size={18} /> : <><Bike size={18} /> Register as Rider</>}
             </button>
           </form>
+          )}
         </div>
       </section>
       <Footer />

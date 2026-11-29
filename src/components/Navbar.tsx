@@ -2,10 +2,11 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ShoppingCart, Menu, X, Repeat, LogOut, Package, User as UserIcon } from 'lucide-react';
+import { ShoppingCart, Menu, X, Repeat, LogOut, Package, User as UserIcon, LayoutDashboard, LogIn } from 'lucide-react';
 import Logo from './Logo';
 import { useCartStore } from '@/lib/cart-store';
 import { useAuthStore } from '@/lib/auth-store';
+import { roleHome, roleLabel, isTokenExpired } from '@/lib/utils';
 
 const links = [
   { href: '/#home', label: 'Home' },
@@ -32,6 +33,16 @@ export default function Navbar() {
   // hydration mismatches (#418 / #423).
   useEffect(() => setMounted(true), []);
 
+  // A persisted user whose token is gone or expired (JWT_EXPIRES_IN is 1 day)
+  // is not signed in. Without this the navbar kept showing their name — and
+  // no Sign In button — until something happened to make a 401 request.
+  useEffect(() => {
+    if (!mounted || !user) return;
+    let token: string | null = null;
+    try { token = localStorage.getItem('flowx_token'); } catch { /* storage disabled */ }
+    if (isTokenExpired(token)) logout();
+  }, [mounted, user, logout]);
+
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 50);
     window.addEventListener('scroll', onScroll);
@@ -40,6 +51,18 @@ export default function Navbar() {
 
   const showCartBadge = mounted && cartCount > 0;
   const showUser = mounted && user;
+
+  // Every role gets a real account menu. Vendors, riders and admins used to
+  // get a bare name button that silently logged them out on click.
+  const accountLinks = !user
+    ? []
+    : user.role === 'CUSTOMER'
+      ? [
+          { href: '/account/orders', label: 'My Orders', icon: Package },
+          { href: '/account/subscriptions', label: 'My Subscriptions', icon: Repeat },
+          { href: '/account/profile', label: 'My Profile', icon: UserIcon },
+        ]
+      : [{ href: roleHome(user.role), label: `${roleLabel(user.role)} Dashboard`, icon: LayoutDashboard }];
 
   return (
     <>
@@ -51,7 +74,7 @@ export default function Navbar() {
       >
         <Logo />
 
-        <ul className="hidden lg:flex items-center gap-8 list-none">
+        <ul className="hidden lg:flex items-center gap-6 xl:gap-8 list-none">
           {links.map((l) => (
             <li key={l.href}>
               <Link
@@ -77,62 +100,53 @@ export default function Navbar() {
             )}
           </Link>
 
-          {showUser && user.role === 'CUSTOMER' ? (
-            <div className="relative hidden md:block">
+          {showUser ? (
+            <div className="relative">
               <button
                 onClick={() => setAccountMenuOpen((v) => !v)}
-                className="inline-flex bg-white/10 text-white px-5 py-2.5 rounded-xl text-sm font-semibold hover:bg-white/15 transition"
+                aria-haspopup="menu"
+                aria-expanded={accountMenuOpen}
+                className="hidden sm:inline-flex items-center gap-1.5 bg-white/10 text-white px-4 py-2.5 rounded-xl text-sm font-semibold hover:bg-white/15 transition"
               >
-                {user.name?.split(' ')[0]} ▾
+                <UserIcon size={15} /> {user.name?.split(' ')[0]} ▾
               </button>
               {accountMenuOpen && (
                 <>
                   <div className="fixed inset-0 z-[1001]" onClick={() => setAccountMenuOpen(false)} />
-                  <div className="absolute right-0 top-full mt-2 w-52 bg-navy border border-white/10 rounded-xl shadow-2xl overflow-hidden z-[1002]">
-                    <Link
-                      href="/account/orders"
-                      onClick={() => setAccountMenuOpen(false)}
-                      className="flex items-center gap-2.5 px-4 py-3 text-sm text-white/80 hover:bg-white/5 hover:text-white transition no-underline"
-                    >
-                      <Package size={15} /> My Orders
-                    </Link>
-                    <Link
-                      href="/account/subscriptions"
-                      onClick={() => setAccountMenuOpen(false)}
-                      className="flex items-center gap-2.5 px-4 py-3 text-sm text-white/80 hover:bg-white/5 hover:text-white transition no-underline"
-                    >
-                      <Repeat size={15} /> My Subscriptions
-                    </Link>
-                    <Link
-                      href="/account/profile"
-                      onClick={() => setAccountMenuOpen(false)}
-                      className="flex items-center gap-2.5 px-4 py-3 text-sm text-white/80 hover:bg-white/5 hover:text-white transition no-underline"
-                    >
-                      <UserIcon size={15} /> My Profile
-                    </Link>
+                  <div role="menu" className="absolute right-0 top-full mt-2 w-56 bg-navy border border-white/10 rounded-xl shadow-2xl overflow-hidden z-[1002]">
+                    <div className="px-4 py-3 border-b border-white/[0.06]">
+                      <div className="text-white text-sm font-semibold truncate">{user.name}</div>
+                      <div className="text-white/45 text-[11px] uppercase tracking-wide">{roleLabel(user.role)} account</div>
+                    </div>
+                    {accountLinks.map((l) => (
+                      <Link
+                        key={l.href}
+                        href={l.href}
+                        onClick={() => setAccountMenuOpen(false)}
+                        className="flex items-center gap-2.5 px-4 py-3 text-sm text-white/80 hover:bg-white/5 hover:text-white transition no-underline"
+                      >
+                        <l.icon size={15} /> {l.label}
+                      </Link>
+                    ))}
                     <button
                       onClick={() => { setAccountMenuOpen(false); logout(); }}
-                      className="w-full flex items-center gap-2.5 px-4 py-3 text-sm text-white/80 hover:bg-white/5 hover:text-white transition"
+                      className="w-full flex items-center gap-2.5 px-4 py-3 text-sm text-white/80 hover:bg-white/5 hover:text-white transition border-t border-white/[0.06]"
                     >
-                      <LogOut size={15} /> Logout
+                      <LogOut size={15} /> Sign Out
                     </button>
                   </div>
                 </>
               )}
             </div>
-          ) : showUser ? (
-            <button
-              onClick={logout}
-              className="hidden md:inline-flex bg-white/10 text-white px-5 py-2.5 rounded-xl text-sm font-semibold hover:bg-white/15 transition"
-            >
-              {user.name?.split(' ')[0]} ▾
-            </button>
           ) : (
+            // Visible at every width — on phones too, not only inside the
+            // hamburger menu — so an existing customer/vendor/rider always
+            // has a way back in.
             <Link
               href="/login"
-              className="hidden md:inline-flex bg-gradient-to-br from-electric to-flowgreen text-white px-5 py-2.5 rounded-xl text-sm font-semibold hover:-translate-y-0.5 transition"
+              className="inline-flex items-center gap-1.5 bg-gradient-to-br from-electric to-flowgreen text-white px-4 sm:px-5 py-2.5 rounded-xl text-sm font-semibold hover:-translate-y-0.5 transition whitespace-nowrap"
             >
-              Login
+              <LogIn size={15} /> Sign In
             </Link>
           )}
 
@@ -169,13 +183,35 @@ export default function Navbar() {
               </li>
             ))}
           </ul>
-          {!showUser && (
+          {showUser ? (
+            <div className="mt-8 flex flex-col gap-3">
+              <div className="text-white/50 text-xs uppercase tracking-wide">
+                Signed in as {user.name} · {roleLabel(user.role)}
+              </div>
+              {accountLinks.map((l) => (
+                <Link
+                  key={l.href}
+                  href={l.href}
+                  onClick={() => setMobileOpen(false)}
+                  className="flex items-center gap-2.5 text-white font-semibold text-lg no-underline"
+                >
+                  <l.icon size={18} /> {l.label}
+                </Link>
+              ))}
+              <button
+                onClick={() => { setMobileOpen(false); logout(); }}
+                className="mt-2 text-center bg-white/10 text-white py-4 rounded-xl font-bold"
+              >
+                Sign Out
+              </button>
+            </div>
+          ) : (
             <Link
               href="/login"
               onClick={() => setMobileOpen(false)}
               className="mt-8 text-center bg-gradient-to-br from-electric to-flowgreen text-white py-4 rounded-xl font-bold"
             >
-              Login →
+              Sign In →
             </Link>
           )}
         </div>

@@ -25,8 +25,8 @@ src/app/
   page.tsx              Customer homepage (hero, features, products, testimonials, contact)
   cart/page.tsx          Multi-product cart + checkout (separate from quick-order)
   track/page.tsx         Public order tracking — requires order number + last 4 digits of the order's phone (second factor against enumeration; deep-linkable via ?order=&phone=)
-  login/page.tsx         OTP login (customers, not ADMIN) + password login (vendors/riders/admin), auto-redirects by role
-  vendor/page.tsx         PUBLIC vendor registration form
+  login/page.tsx         Phone + password for every role. Customer/Vendor/Rider tabs (cosmetic — the account's real role picks the redirect), customer "Create account" mode, ?role= / ?mode=register / ?next= deep links
+  vendor/page.tsx         PUBLIC vendor registration form — product checkboxes (from /api/products), on-site success screen with WhatsApp confirm
   rider/page.tsx          PUBLIC rider registration form
   account/                AUTH-PROTECTED customer account: profile/, orders/ (order history, links into /track with phone pre-filled)
   vendor-portal/          AUTH-PROTECTED vendor dashboard (mobile-first, bottom nav)
@@ -55,7 +55,9 @@ public/sw.js               Service worker — handles push + notificationclick e
 ```
 
 ## Auth & Routing Behavior
-- Login auto-redirects by role: CUSTOMER → `/`, VENDOR (approved) → `/vendor-portal/dashboard`, VENDOR (pending/rejected) → `/` with toast, ADMIN → `/admin/dashboard`.
+- **No OTP/SMS anywhere** (client decision, 2026-11). Everyone signs in with phone + password; customers self-register on `/login?mode=register`. A user with no password (old OTP-era accounts) or a forgotten one gets a temporary password from **Admin → Settings → Reset a user's password**.
+- Login redirects by the account's real role (`roleHome()` in `utils.ts`): CUSTOMER → `?next=` or `/`, VENDOR → `/vendor-portal/dashboard`, RIDER → `/rider-portal/dashboard`, ADMIN → `/admin/dashboard`. Pending/rejected vendors and riders get the backend's 403 message.
+- Navbar always shows **Sign In** (every width) when signed out, and an account menu for every role when signed in. It also logs out a persisted user whose JWT is missing/expired, and `api.ts` calls `useAuthStore.logout()` on any 401 — clearing only `flowx_token` used to leave a stale name in the navbar with no way to sign in.
 - `/admin/*` and `/vendor-portal/*` are protected in their `layout.tsx` — reads `useAuthStore`, redirects non-matching roles.
 - Cart page (`/cart`) reads/writes `useCartStore`; guards against SSR hydration mismatch with a `mounted` state flag since cart loads from localStorage.
 
@@ -99,9 +101,12 @@ Consequence: `NEXT_PUBLIC_*` are inlined at build time, so they live in `.github
 - Products/order forms must respect each product's `minQuantity` (e.g. 19L Dispenser min 3, Refill min 4) — both quick-order and cart quantity steppers enforce this.
 - No cart persistence bugs: `cart-store.ts` uses `createJSONStorage` with an SSR-safe no-op fallback — don't remove this or the app breaks on server render.
 - `/track` requires both the order number AND the last 4 digits of the order's phone — a plain order-number-only link will 400. Deep links from `account/orders` and `payment/result` pass the phone automatically when it's known (logged-in user's `user.phone`, or the guest phone stashed in localStorage at checkout via `rememberGuestPayment`).
-- ADMIN accounts cannot use OTP login — the login page's OTP flow will 403 for an admin phone number. Use the Password tab.
+- Customer area pickers (`ZoneOptions` + `ZoneHint`) grey out zones with no approved+KYC'd vendor and explain why with a WhatsApp link. That's deliberate (client chose blocking over accepting undeliverable orders, 2026-11). If every zone is grey, nobody can order: approve a vendor and their KYC in Admin.
+- `productsApi.getZones()` retries network errors/5xx/429. Use `apiErrorMessage()` for error toasts so the real reason (timeout, unreachable, server message) shows.
+- The CSP's `connect-src 'self' https:` blocks a plain-http API, so a local `next start` against `http://localhost:4000` fails every API call. When testing locally, use Playwright with `bypassCSP: true`.
 
 ## Client Change History (context for future requests)
 - Brand X must always be green+italic (client-mandated, applies everywhere including admin/vendor portal).
 - Client wanted a Daraz-style non-blocking corner popup for Customer/Vendor choice (NOT a full-screen gate) — see `CornerPopup.tsx`.
-- Vendor system: register → PENDING → admin approves (sends SMS) → can log in and accept zone-matched orders only.
+- Vendor system: register (picks the products they supply) → PENDING → admin approves (no SMS: the admin tells them on WhatsApp) → they sign in, submit KYC → accept zone- and product-matched orders only.
+- 2026-11: OTP/SMS dropped entirely in favour of phone + password; Sign In added to the navbar on every page.

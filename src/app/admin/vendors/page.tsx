@@ -11,7 +11,7 @@ import {
 } from '@/components/admin/ui';
 import KycReviewModal from '@/components/admin/KycReviewModal';
 import { formatDate } from '@/lib/utils';
-import type { Zone } from '@/types';
+import type { Zone, Product } from '@/types';
 
 const STATUS_FILTERS = [
   { value: '', label: 'All' },
@@ -24,6 +24,7 @@ const STATUS_FILTERS = [
 export default function AdminVendorsPage() {
   const [vendors, setVendors] = useState<VendorListItem[]>([]);
   const [zones, setZones] = useState<Zone[]>([]);
+  const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState('');
   const [editingZone, setEditingZone] = useState<string | null>(null);
@@ -45,12 +46,20 @@ export default function AdminVendorsPage() {
 
   useEffect(() => {
     productsApi.getZones().then(setZones).catch(() => {});
+    productsApi.getAll().then(setProducts).catch(() => {});
   }, []);
+
+  // VendorProduct rows are opt-out: the vendor supplies every active product
+  // except the ones listed (picked at signup, or toggled off in their portal).
+  const suppliedProducts = (v: VendorListItem) => {
+    const off = new Set((v.vendorProducts || []).map((vp) => vp.productId));
+    return products.filter((p) => !off.has(p.id));
+  };
 
   const handleApprove = async (id: string) => {
     try {
       await adminApi.approveVendor(id);
-      toast.success('Vendor approved — SMS sent');
+      toast.success('Vendor approved — let them know on WhatsApp');
       load();
     } catch (err: unknown) {
       const error = err as { response?: { data?: { message?: string } } };
@@ -151,6 +160,7 @@ export default function AdminVendorsPage() {
               <Th>Phone</Th>
               <Th>CNIC</Th>
               <Th>Zone</Th>
+              <Th>Products</Th>
               <Th>Status</Th>
               <Th>KYC</Th>
               <Th>Storefront</Th>
@@ -198,6 +208,24 @@ export default function AdminVendorsPage() {
                       {v.zone?.name || 'Set zone'}
                     </button>
                   )}
+                </Td>
+                <Td>
+                  {products.length === 0 ? (
+                    <span className="text-white/40 text-xs">—</span>
+                  ) : (() => {
+                    const supplied = suppliedProducts(v);
+                    if (supplied.length === products.length) return <span className="text-white/60 text-xs">All products</span>;
+                    if (supplied.length === 0) return <span className="text-white/40 text-xs">None in stock</span>;
+                    return (
+                      <div className="flex flex-wrap gap-1 min-w-[180px] max-w-[260px]">
+                        {supplied.map((p) => (
+                          <span key={p.id} className="text-[10px] text-white/75 bg-white/[0.06] border border-white/10 rounded px-1.5 py-0.5 whitespace-nowrap">
+                            {p.name}
+                          </span>
+                        ))}
+                      </div>
+                    );
+                  })()}
                 </Td>
                 <Td>
                   {v.vendorStatus && (

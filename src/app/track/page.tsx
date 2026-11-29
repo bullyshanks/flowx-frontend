@@ -95,7 +95,7 @@ function TrackPageInner() {
             Track Your <span className="text-electric">Delivery</span>
           </h2>
           <p className="text-white/60 mb-10 max-w-md mx-auto">
-            Enter your order ID to see real-time delivery status. You&apos;ll receive your ID via SMS after placing an order.
+            Enter your order ID to see real-time delivery status. Your order ID is shown on screen right after you place an order.
           </p>
 
           <div className="bg-white/[0.06] border border-white/10 rounded-3xl p-9 backdrop-blur-2xl">

@@ -5,9 +5,10 @@ import { Loader2, Plus, Minus, ShoppingBag } from 'lucide-react';
 import toast from 'react-hot-toast';
 import {
   productsApi, ordersApi, subscriptionsApi, paymentsApi, redirectToGateway, rememberGuestPayment,
+  apiErrorMessage,
 } from '@/lib/services';
 import { formatPrice, validatePhone } from '@/lib/utils';
-import ZoneOptions from '@/components/ZoneOptions';
+import ZoneOptions, { ZoneHint } from '@/components/ZoneOptions';
 import { useCartStore } from '@/lib/cart-store';
 import { useAuthStore } from '@/lib/auth-store';
 import type { Product, Zone, PaymentMethod, SubscriptionFrequency } from '@/types';
@@ -74,7 +75,7 @@ export default function Products() {
       })
       .catch((err) => {
         console.error(err);
-        toast.error('Failed to load products. Is the backend running?');
+        toast.error(apiErrorMessage(err, 'Failed to load products'));
       })
       .finally(() => setLoading(false));
   }, []);
@@ -335,6 +336,7 @@ export default function Products() {
                     <option value="">Select your area</option>
                     <ZoneOptions zones={zones} />
                   </select>
+                  <ZoneHint zones={zones} />
                 </div>
                 <div className="mb-4">
                   <label className="field-label">Quantity</label>
@@ -448,6 +450,7 @@ export default function Products() {
                     <option value="">Select your area</option>
                     <ZoneOptions zones={zones} />
                   </select>
+                  <ZoneHint zones={zones} />
                 </div>
                 <div className="mb-4">
                   <label className="field-label">Quantity (per delivery)</label>
@@ -521,13 +524,24 @@ export default function Products() {
                 <div className="font-syne font-bold text-white text-base mb-2">
                   Subscribe & Save Up To 30%
                 </div>
-                <p className="mb-4">Login to set up daily, weekly, or monthly recurring deliveries.</p>
-                <a
-                  href="/login"
-                  className="inline-block bg-gradient-to-br from-flowgreen to-flowgreen-dark text-white px-6 py-3 rounded-xl font-bold text-sm"
-                >
-                  Login to Subscribe →
-                </a>
+                <p className="mb-4">
+                  Create a free account with your phone number and a password to set up daily,
+                  weekly, or monthly recurring deliveries.
+                </p>
+                <div className="flex flex-col sm:flex-row gap-2 justify-center">
+                  <a
+                    href="/login?mode=register&next=%2F%23products"
+                    className="inline-block bg-gradient-to-br from-flowgreen to-flowgreen-dark text-white px-6 py-3 rounded-xl font-bold text-sm"
+                  >
+                    Create Account →
+                  </a>
+                  <a
+                    href="/login?next=%2F%23products"
+                    className="inline-block bg-white/10 text-white px-6 py-3 rounded-xl font-bold text-sm hover:bg-white/15"
+                  >
+                    Sign In
+                  </a>
+                </div>
               </div>
             )}
           </div>

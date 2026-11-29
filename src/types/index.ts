@@ -184,6 +184,8 @@ export interface VendorRegisterInput {
   zoneId: string;
   /** Code of the vendor or customer who introduced them, from a ?ref= link. */
   referralCode?: string;
+  /** Active catalog products this vendor supplies (at least one). */
+  productIds?: string[];
 }
 
 export interface RiderRegisterInput {
