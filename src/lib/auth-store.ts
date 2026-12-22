@@ -22,10 +22,16 @@ export const useAuthStore = create<AuthState>()(
         // Id and role only — never the phone number. See beforeSend in
         // lib/sentry-shared.ts, which enforces this a second time.
         Sentry.setUser({ id: user.id, role: user.role });
+        // api.ts reads the token from this key on every request.
+        try { localStorage.setItem('flowx_token', token); } catch { /* storage disabled */ }
         set({ token, user });
       },
+      // Clears BOTH copies of the session. Clearing only flowx_token (as the
+      // 401 handler used to) left the persisted user behind, so the navbar
+      // kept showing a signed-in name with no Sign In button anywhere.
       logout: () => {
         Sentry.setUser(null);
+        try { localStorage.removeItem('flowx_token'); } catch { /* storage disabled */ }
         set({ token: null, user: null });
       },
     }),

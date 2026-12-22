@@ -3,6 +3,7 @@
 // ═══════════════════════════════════════════════════════════
 
 import axios, { AxiosInstance } from 'axios';
+import { useAuthStore } from './auth-store';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api';
 
@@ -25,9 +26,11 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
   (response) => response,
   (error) => {
+    // Expired or revoked token: drop the whole session (token AND the
+    // persisted user in the zustand store), so the UI goes back to "Sign In"
+    // instead of showing a stale name.
     if (error.response?.status === 401 && typeof window !== 'undefined') {
-      localStorage.removeItem('flowx_token');
-      localStorage.removeItem('flowx_user');
+      useAuthStore.getState().logout();
     }
     return Promise.reject(error);
   }

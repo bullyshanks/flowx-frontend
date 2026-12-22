@@ -1,4 +1,5 @@
 import type { Zone } from '@/types';
+import { whatsappLink } from '@/lib/utils';
 
 /**
  * <option> list for a customer-facing area picker.
@@ -24,5 +25,33 @@ export default function ZoneOptions({ zones }: { zones: Zone[] }) {
         );
       })}
     </>
+  );
+}
+
+/**
+ * One-line explanation under a customer area picker for the greyed-out zones.
+ * A disabled option with no reason reads as a broken form (client feedback,
+ * 2026-11) — this says why, and gives a way to ask about their area.
+ * Renders nothing while every zone is serviceable.
+ */
+export function ZoneHint({ zones }: { zones: Zone[] }) {
+  const unavailable = zones.filter((z) => z.isServiceable === false).length;
+  if (!zones.length || !unavailable) return null;
+  const none = unavailable === zones.length;
+  return (
+    <p className="text-[11px] text-white/50 mt-2 leading-relaxed">
+      {none
+        ? 'We are onboarding delivery partners and are not delivering in any area just yet. '
+        : 'Greyed-out areas have no delivery partner yet, so we can’t deliver there for now. '}
+      <a
+        href={whatsappLink('Hi FlowX, when will you deliver to my area?')}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="text-cyan2 hover:underline"
+      >
+        Ask us on WhatsApp
+      </a>{' '}
+      and we&apos;ll let you know when we reach you.
+    </p>
   );
 }

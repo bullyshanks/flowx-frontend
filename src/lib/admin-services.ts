@@ -31,6 +31,8 @@ interface VendorListItem extends User {
   createdAt: string;
   zone?: { id: string; name: string };
   _count?: { assignedOrders: number };
+  /** Products this vendor does NOT supply (opt-out rows). Everything else active, they do. */
+  vendorProducts?: { productId: string }[];
 }
 
 interface RiderListItem extends User {
@@ -90,6 +92,11 @@ export const adminApi = {
   listVendors: async (filters?: { status?: string; zoneId?: string }) => {
     const { data } = await api.get('/vendors', { params: filters });
     return data.vendors as VendorListItem[];
+  },
+  /** Temporary password for a customer/vendor/rider who can't sign in (never ADMIN). */
+  resetUserPassword: async (phone: string) => {
+    const { data } = await api.post('/admin/users/reset-password', { phone });
+    return data as { user: { id: string; name: string; role: string }; tempPassword: string };
   },
   approveVendor: async (vendorId: string) => {
     const { data } = await api.post(`/vendors/${vendorId}/approve`);

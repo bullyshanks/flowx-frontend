@@ -8,6 +8,30 @@ import type {
   PlaceOrderInput, VendorRegisterInput, RiderRegisterInput,
 } from '@/types';
 
+// Retries network errors, timeouts and 5xx/429 — never other 4xx, which won't
+// change on a second try. Only for idempotent GETs.
+async function withRetry<T>(fn: () => Promise<T>, attempts = 3): Promise<T> {
+  for (let i = 1; ; i += 1) {
+    try {
+      return await fn();
+    } catch (err) {
+      const status = (err as { response?: { status?: number } })?.response?.status;
+      const retryable = !status || status >= 500 || status === 429;
+      if (!retryable || i >= attempts) throw err;
+      await new Promise((r) => setTimeout(r, 800 * i));
+    }
+  }
+}
+
+/** Human-readable reason for a failed API call, for toasts. */
+export function apiErrorMessage(err: unknown, fallback: string): string {
+  const e = err as { response?: { status?: number; data?: { message?: string } }; code?: string };
+  if (e?.response?.data?.message) return e.response.data.message;
+  if (e?.code === 'ECONNABORTED') return `${fallback} (the server took too long to respond)`;
+  if (!e?.response) return `${fallback} (could not reach the server — check your connection)`;
+  return `${fallback} (error ${e.response.status})`;
+}
+
 // ─── Products & Zones ──
 
 export const productsApi = {
@@ -19,8 +43,11 @@ export const productsApi = {
     const { data } = await api.get(`/products/${id}`);
     return data.product;
   },
+  // Retried because a single dropped request (API restart or a slow cold
+  // start on the shared B1 plan) used to leave the zone picker empty with a
+  // bare "Failed to load zones" toast and no way back short of a reload.
   getZones: async (): Promise<Zone[]> => {
-    const { data } = await api.get('/products/zones');
+    const { data } = await withRetry(() => api.get('/products/zones'));
     return data.zones;
   },
 };
@@ -62,15 +89,17 @@ export const ordersApi = {
 // ─── Auth ──
 
 export const authApi = {
+  // Signs the new customer straight in — same response shape as login().
   registerCustomer: async (payload: {
     name: string;
     phone: string;
+    password: string;
     email?: string;
-    password?: string;
     zoneId?: string;
+    referralCode?: string;
   }) => {
     const { data } = await api.post('/auth/register/customer', payload);
-    return data;
+    return data as { success: boolean; token: string; user: User };
   },
   registerVendor: async (payload: VendorRegisterInput) => {
     const { data } = await api.post('/auth/register/vendor', payload);
@@ -79,14 +108,6 @@ export const authApi = {
   registerRider: async (payload: RiderRegisterInput) => {
     const { data } = await api.post('/auth/register/rider', payload);
     return data;
-  },
-  sendOtp: async (phone: string, purpose = 'login') => {
-    const { data } = await api.post('/auth/otp/send', { phone, purpose });
-    return data;
-  },
-  verifyOtp: async (phone: string, code: string, purpose = 'login', referralCode?: string) => {
-    const { data } = await api.post('/auth/otp/verify', { phone, code, purpose, referralCode });
-    return data as { success: boolean; token: string; user: User };
   },
   login: async (phone: string, password: string) => {
     const { data } = await api.post('/auth/login', { phone, password });
