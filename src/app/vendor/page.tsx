@@ -1,15 +1,16 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
-import { Truck, Loader2, MapPin, BarChart3, Lock, Wallet } from 'lucide-react';
+import { Truck, Loader2, MapPin, BarChart3, Lock, Wallet, Check } from 'lucide-react';
 import toast from 'react-hot-toast';
 import Navbar from '@/components/Navbar';
 import { Footer } from '@/components/CTAFooter';
-import { authApi, productsApi } from '@/lib/services';
+import { authApi, productsApi, apiErrorMessage } from '@/lib/services';
+import RegistrationSuccess from '@/components/RegistrationSuccess';
+import ZoneLoadError from '@/components/ZoneLoadError';
 import { REFERRAL_STORAGE_KEY } from '@/components/ReferralCapture';
 import { validatePhone } from '@/lib/utils';
-import type { Zone } from '@/types';
+import type { Zone, Product } from '@/types';
 
 // Every claim here has to match what the system actually does — a vendor who
 // signs up on a promise we don't keep churns immediately, and the earlier copy
@@ -19,7 +20,7 @@ const STEPS = [
   {
     n: 1,
     title: 'Register & Pick Your Area',
-    desc: 'Name, phone, CNIC and the area you can deliver in. Takes two minutes. Areas with no vendor yet are open — you would be the first there.',
+    desc: 'Name, phone, CNIC, the products you supply and the area you can deliver in. Takes two minutes. Areas with no vendor yet are open — you would be the first there.',
   },
   {
     n: 2,
@@ -56,8 +57,12 @@ const TERMS = [
 ];
 
 export default function VendorPage() {
-  const router = useRouter();
   const [zones, setZones] = useState<Zone[]>([]);
+  const [zonesError, setZonesError] = useState('');
+  const [products, setProducts] = useState<Product[]>([]);
+  const [productsError, setProductsError] = useState('');
+  const [productIds, setProductIds] = useState<string[]>([]);
+  const [registered, setRegistered] = useState(false);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [cnic, setCnic] = useState('');
@@ -66,10 +71,28 @@ export default function VendorPage() {
   const [submitting, setSubmitting] = useState(false);
   const [referralCode, setReferralCode] = useState('');
 
-  useEffect(() => {
-    productsApi.getZones().then(setZones).catch(() => {
-      toast.error('Failed to load zones');
+  const loadZones = () => {
+    setZonesError('');
+    productsApi.getZones().then(setZones).catch((err) => {
+      setZonesError(apiErrorMessage(err, 'Couldn\u2019t load areas'));
     });
+  };
+
+  // The catalog comes from the API (active products only), never a hardcoded
+  // list — the admin can switch products on and off.
+  const loadProducts = () => {
+    setProductsError('');
+    productsApi.getAll().then(setProducts).catch((err) => {
+      setProductsError(apiErrorMessage(err, 'Couldn\u2019t load products'));
+    });
+  };
+
+  const toggleProduct = (id: string) =>
+    setProductIds((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]));
+
+  useEffect(() => {
+    loadZones();
+    loadProducts();
     // ReferralCapture (root layout) stashes ?ref= from any page, so a vendor
     // who arrived via a colleague's link still carries it here after browsing.
     setReferralCode(localStorage.getItem(REFERRAL_STORAGE_KEY) || '');
@@ -89,20 +112,25 @@ export default function VendorPage() {
       toast.error('Password must be at least 6 characters');
       return;
     }
+    if (productIds.length === 0) {
+      toast.error('Select at least one product you supply');
+      return;
+    }
     setSubmitting(true);
     try {
       await authApi.registerVendor({
-        name, phone, password, cnic, zoneId,
+        name, phone, password, cnic, zoneId, productIds,
         ...(referralCode && { referralCode }),
       });
       // Consumed — a stale code must not attach itself to the next signup on
       // this device.
       if (referralCode) localStorage.removeItem(REFERRAL_STORAGE_KEY);
-      toast.success('Application submitted! Admin will review within 24 hours.');
-      setTimeout(() => router.push('/login'), 2000);
+      setRegistered(true);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err: unknown) {
-      const error = err as { response?: { data?: { message?: string } } };
-      toast.error(error?.response?.data?.message || 'Registration failed');
+      // Stays on screen until dismissed — a 4-second toast is how a failed
+      // signup (e.g. "Phone already registered") went unnoticed before.
+      toast.error(apiErrorMessage(err, 'Registration failed'), { duration: 10000 });
     } finally {
       setSubmitting(false);
     }
@@ -158,6 +186,9 @@ export default function VendorPage() {
             </div>
           </div>
 
+          {registered ? (
+            <RegistrationSuccess kind="Vendor" name={name} zoneName={zones.find((z) => z.id === zoneId)?.name} />
+          ) : (
           <form
             onSubmit={submit}
             className="bg-navy rounded-3xl p-9 border border-white/8"
@@ -213,7 +244,46 @@ export default function VendorPage() {
                   </option>
                 ))}
               </select>
+              {zonesError && <ZoneLoadError message={zonesError} onRetry={loadZones} />}
             </div>
+
+            <fieldset className="mb-6">
+              <legend className="field-label">Products You Supply</legend>
+              <p className="text-white/45 text-[12px] mb-3">
+                Tick everything you can deliver. You&apos;ll only be offered orders for these, and you can
+                change it later from your vendor portal.
+              </p>
+              {productsError ? (
+                <ZoneLoadError message={productsError} onRetry={loadProducts} />
+              ) : products.length === 0 ? (
+                <div className="text-white/40 text-xs flex items-center gap-2"><Loader2 size={14} className="animate-spin" /> Loading products…</div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {products.map((p) => {
+                    const checked = productIds.includes(p.id);
+                    return (
+                      <label
+                        key={p.id}
+                        className={`flex items-center gap-3 p-3 rounded-xl border cursor-pointer transition ${
+                          checked ? 'border-flowgreen/60 bg-flowgreen/10' : 'border-white/12 bg-white/[0.04] hover:border-white/25'
+                        }`}
+                      >
+                        <input type="checkbox" checked={checked} onChange={() => toggleProduct(p.id)} className="sr-only peer" />
+                        <span
+                          aria-hidden
+                          className={`w-5 h-5 rounded-md border flex items-center justify-center flex-shrink-0 peer-focus-visible:ring-2 peer-focus-visible:ring-cyan2 ${
+                            checked ? 'bg-flowgreen border-flowgreen' : 'border-white/30'
+                          }`}
+                        >
+                          {checked && <Check size={13} className="text-white" />}
+                        </span>
+                        <span className="text-[13px] text-white/85 leading-snug">{p.name}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              )}
+            </fieldset>
 
             <div className="flex flex-col gap-3 mb-7">
               {FEATURES.map((f, i) => (
@@ -235,6 +305,7 @@ export default function VendorPage() {
               {submitting ? <Loader2 className="animate-spin" size={18} /> : <><Truck size={18} /> Register as Vendor</>}
             </button>
           </form>
+          )}
         </div>
       </section>
       <Footer />

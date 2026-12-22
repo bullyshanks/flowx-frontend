@@ -9,11 +9,11 @@ import {
 import toast from 'react-hot-toast';
 import Navbar from '@/components/Navbar';
 import { Footer } from '@/components/CTAFooter';
-import ZoneOptions from '@/components/ZoneOptions';
+import ZoneOptions, { ZoneHint } from '@/components/ZoneOptions';
 import { useCartStore } from '@/lib/cart-store';
 import { useAuthStore } from '@/lib/auth-store';
 import {
-  productsApi, ordersApi, authApi, referralApi, paymentsApi, redirectToGateway, rememberGuestPayment,
+  productsApi, ordersApi, authApi, referralApi, paymentsApi, redirectToGateway, rememberGuestPayment, apiErrorMessage,
 } from '@/lib/services';
 import { formatPrice, validatePhone } from '@/lib/utils';
 import type { Zone, PaymentMethod } from '@/types';
@@ -44,7 +44,7 @@ export default function CartPage() {
 
   useEffect(() => {
     setMounted(true);
-    productsApi.getZones().then(setZones).catch(() => {});
+    productsApi.getZones().then(setZones).catch((err) => toast.error(apiErrorMessage(err, 'Failed to load delivery areas')));
   }, []);
 
   // Pre-fill from the account instead of making a logged-in customer retype
@@ -278,6 +278,7 @@ export default function CartPage() {
                     <option value="">Select your area</option>
                     <ZoneOptions zones={zones} />
                   </select>
+                  <ZoneHint zones={zones} />
                 </div>
                 <div className="mb-5">
                   <label className="field-label">Payment Method</label>
